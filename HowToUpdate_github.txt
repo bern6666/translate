@@ -1,0 +1,8 @@
+Damit ist Ihr Projekt jetzt auf GitHub gesichert und Sie können es dort in Zukunft problemlos versionieren.
+
+Wenn Sie weitere Änderungen an Ihrem Code vornehmen (wie zum Beispiel neue System-Prompts hinzufügen oder das Skript erweitern), brauchen Sie in Zukunft nur noch diese 3 kurzen Befehle, um das Online-Repository auf den neuesten Stand zu bringen:
+
+bash
+git add .
+git commit -m "Hier eine kurze Beschreibung der Änderung"
+git push

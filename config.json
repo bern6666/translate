@@ -1,0 +1,69 @@
+{
+    "settings": {
+        "words_per_chunk": 2000,
+        "system_prompts_dir": "systemprompts",
+        "book_dir": "./book",
+        "temperature": 1.0,
+        "generate_docx": "Nein"
+    },
+    "pricing": {
+        "flash": {
+            "input": 0.25,
+            "output": 1.50
+        },
+        "pro": {
+            "input": 4.00,
+            "output": 18.00
+        }
+    },
+    "languages": {
+        "0": {
+            "name_de": "Deutsch",
+            "name_en": "German",
+            "code": "de",
+            "short": "DE"
+        },
+        "1": {
+            "name_de": "Englisch",
+            "name_en": "English",
+            "code": "en",
+            "short": "EN"
+        },
+        "2": {
+            "name_de": "Französisch",
+            "name_en": "French",
+            "code": "fr",
+            "short": "FR"
+        },
+        "3": {
+            "name_de": "Italienisch",
+            "name_en": "Italian",
+            "code": "it",
+            "short": "IT"
+        },
+        "4": {
+            "name_de": "Spanisch",
+            "name_en": "Spanish",
+            "code": "es",
+            "short": "ES"
+        },
+        "5": {
+            "name_de": "Portugiesisch (BR)",
+            "name_en": "Portuguese (Brazil)",
+            "code": "pt-br",
+            "short": "PT"
+        },
+        "6": {
+            "name_de": "Russisch",
+            "name_en": "Russian",
+            "code": "ru",
+            "short": "RU"
+        },
+        "7": {
+            "name_de": "Generisch (GEN)",
+            "name_en": "Generic (GEN)",
+            "code": "gen",
+            "short": "GEN"
+        }
+    }
+}

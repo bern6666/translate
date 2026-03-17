@@ -1,0 +1,28 @@
+# Umgebungs- und geheime Variablen
+.env
+*.env
+
+# Python (Cache, kompilierte Dateien, virtuelle Umgebungen)
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.venv/
+.env_back/
+
+# Projekt-Spezifisches, das nicht nach GitHub sollte
+# Testdaten / Rohdaten
+
+
+# Ausgabedateien (vom Script generiert)
+book/trans-*.docx
+book/trans-*.txt
+book/trans-*.state.json
+
+
+# Betriebssystem-spezifisches (Mac/Windows Zwischenspeicher)
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
