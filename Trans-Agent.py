@@ -214,7 +214,7 @@ def split_text_safe(text, words_per_chunk):
         chunks.append(" ".join(current_chunk))
     return chunks
 
-def translate_with_retry(model, chunk_text, source_language, target_language, prev_source=None, prev_target=None, max_retries=3):
+def translate_with_retry(model, chunk_text, source_language, target_language, prev_source=None, prev_target=None, max_retries=4):
     generation_config = genai.types.GenerationConfig(
         temperature=TEMPERATURE
     )
@@ -253,12 +253,15 @@ TEXT ZUM ÜBERSETZEN:
     
     for attempt in range(max_retries):
         try:
+            start_time = time.time()
             response = model.generate_content(
                 prompt, 
                 safety_settings=safety_settings,
                 generation_config=generation_config,
                 request_options={"timeout": 600}
             )
+            elapsed_time = time.time() - start_time
+            print(f"  -> Generierungsdauer: {elapsed_time:.1f}s")
             
             # Extract usage metadata
             usage_meta = None
@@ -287,10 +290,11 @@ TEXT ZUM ÜBERSETZEN:
         except Exception as e:
             print(f"  -> Fehler: {e}")
             if attempt < max_retries - 1:
-                wait_time = 5 * (2 ** attempt)
-                print(f"  -> Warte {wait_time}s...")
+                wait_time = 10 * (2 ** attempt)  # 10s, 20s, 40s
+                print(f"  -> Warte {wait_time}s vor nächstem Versuch...")
                 time.sleep(wait_time)
             else:
+                print(f"  -> Endgültiger Abbruch nach {max_retries} Versuchen.")
                 return None, None
 
 def select_file(directory):
@@ -489,6 +493,20 @@ if __name__ == "__main__":
                              except Exception:
                                  pass
                 
+                # --- START: Sliding Window Optimierung ---
+                # Wir übergeben nur die letzten 300 Wörter des vorherigen Chunks, um den
+                # Kontext klein zu halten. Das reduziert Input-Tokens drastisch und 
+                # verhindert 504 Deadline Exceeded Timeouts!
+                if prev_source:
+                    words = prev_source.split()
+                    if len(words) > 300:
+                        prev_source = "..." + " ".join(words[-300:])
+                if prev_target:
+                    words = prev_target.split()
+                    if len(words) > 300:
+                        prev_target = "..." + " ".join(words[-300:])
+                # --- ENDE: Sliding Window Optimierung ---
+                
                 result_text, usage_meta = translate_with_retry(
                     model, source_text, source_lang_de, target_lang_de, prev_source, prev_target
                 )
@@ -533,7 +551,10 @@ if __name__ == "__main__":
                     break
             
             # Kostenberechnung und Abschlussbericht
-            print(f"\nFERTIG. Gespeichert unter:\n - {output_docx_path}\n - {output_txt_path}")
+            if GENERATE_DOCX == "Ja":
+                print(f"\nFERTIG. Gespeichert unter:\n - {output_docx_path}\n - {output_txt_path}")
+            else:
+                print(f"\nFERTIG. Gespeichert unter:\n - {output_txt_path}")
             
             # Determine pricing tier
             if "pro" in selected_model_name.lower():

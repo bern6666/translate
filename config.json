@@ -1,6 +1,6 @@
 {
     "settings": {
-        "words_per_chunk": 2000,
+        "words_per_chunk": 1000,
         "system_prompts_dir": "systemprompts",
         "book_dir": "./book",
         "temperature": 1.0,
