@@ -1,6 +1,7 @@
 {
     "settings": {
         "words_per_chunk": 1000,
+        "context_words": 1000,
         "system_prompts_dir": "systemprompts",
         "book_dir": "./book",
         "temperature": 1.0,
@@ -14,6 +15,16 @@
         "pro": {
             "input": 4.00,
             "output": 18.00
+        },
+        "gemini-3.1-pro": {
+            "input_low": 2.00,
+            "input_high": 4.00,
+            "output_low": 12.00,
+            "output_high": 18.00
+        },
+        "gemini-3.5-flash": {
+            "input": 1.50,
+            "output": 9.00
         }
     },
     "languages": {

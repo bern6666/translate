@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 import re
 import time
+import datetime
 from docx import Document
 from docx.shared import Inches
 import json
@@ -21,6 +22,7 @@ MODELS_FILE = "gemini_models.txt"
 
 # Standard-Fallback, falls Datei nicht lesbar/vorhanden
 DEFAULT_MODELS = [
+    "models/gemini-3.5-flash",
     "models/gemini-3-flash-preview",
     "models/gemini-2.5-flash",
     "models/gemini-2.0-flash-exp",
@@ -49,6 +51,7 @@ LANGUAGES = CONFIG["languages"]
 BOOK_DIR = CONFIG["settings"].get("book_dir", "./book")
 TEMPERATURE = CONFIG["settings"].get("temperature", 0.3)
 GENERATE_DOCX = CONFIG["settings"].get("generate_docx", "Nein")
+CONTEXT_WORDS = CONFIG["settings"].get("context_words", 1000)
 
 genai.configure(api_key=API_KEY)
 
@@ -365,6 +368,33 @@ def get_or_create_docx(filepath, source_language_name, target_language_name):
         hdr_cells[1].text = f'Übersetzung ({target_language_name})'
         return doc
 
+def save_costs_to_csv(file_name, model_name, source_lang, target_lang, input_tokens, output_tokens, total_cost):
+    costs_dir = os.path.join(".", "costs")
+    if not os.path.exists(costs_dir):
+        try:
+            os.makedirs(costs_dir)
+            print(f"Verzeichnis '{costs_dir}' wurde erstellt.")
+        except Exception as e:
+            print(f"FEHLER beim Erstellen des Verzeichnisses '{costs_dir}': {e}")
+            return
+
+    csv_path = os.path.join(costs_dir, "translation_costs.csv")
+    file_exists = os.path.exists(csv_path)
+
+    header = "Datum;Datei;Modell;Quellsprache;Zielsprache;Input_Tokens;Output_Tokens;Gesamtkosten_USD\n"
+    
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    row = f"{now_str};{file_name};{model_name};{source_lang};{target_lang};{input_tokens};{output_tokens};{total_cost:.4f}\n"
+
+    try:
+        with open(csv_path, "a", encoding="utf-8") as f:
+            if not file_exists:
+                f.write(header)
+            f.write(row)
+        print(f"Kosten-Log aktualisiert in: {csv_path}")
+    except Exception as e:
+        print(f"FEHLER beim Schreiben in die Cost-Log-Datei: {e}")
+
 # --- HAUPTPROGRAMM ---
 
 if __name__ == "__main__":
@@ -467,6 +497,7 @@ if __name__ == "__main__":
 
             total_input_tokens = 0
             total_output_tokens = 0
+            total_cost = 0.0
 
             for i in range(translated_count, total_chunks):
                 chunk_index = i + 1
@@ -494,17 +525,16 @@ if __name__ == "__main__":
                                  pass
                 
                 # --- START: Sliding Window Optimierung ---
-                # Wir übergeben nur die letzten 300 Wörter des vorherigen Chunks, um den
-                # Kontext klein zu halten. Das reduziert Input-Tokens drastisch und 
-                # verhindert 504 Deadline Exceeded Timeouts!
+                # Wir übergeben die letzten N Wörter des vorherigen Chunks, um den
+                # Kontext zu halten. Konfigurierbar über config.json (context_words).
                 if prev_source:
                     words = prev_source.split()
-                    if len(words) > 300:
-                        prev_source = "..." + " ".join(words[-300:])
+                    if len(words) > CONTEXT_WORDS:
+                        prev_source = "..." + " ".join(words[-CONTEXT_WORDS:])
                 if prev_target:
                     words = prev_target.split()
-                    if len(words) > 300:
-                        prev_target = "..." + " ".join(words[-300:])
+                    if len(words) > CONTEXT_WORDS:
+                        prev_target = "..." + " ".join(words[-CONTEXT_WORDS:])
                 # --- ENDE: Sliding Window Optimierung ---
                 
                 result_text, usage_meta = translate_with_retry(
@@ -514,6 +544,32 @@ if __name__ == "__main__":
                 if usage_meta:
                     total_input_tokens += usage_meta.prompt_token_count
                     total_output_tokens += usage_meta.candidates_token_count
+                    
+                    # Berechne Kosten für diesen Chunk
+                    selected_lower = selected_model_name.lower()
+                    if "3.1-pro" in selected_lower:
+                        p = PRICING.get("gemini-3.1-pro", {
+                            "input_low": 2.00, "input_high": 4.00,
+                            "output_low": 12.00, "output_high": 18.00
+                        })
+                        in_rate = p["input_high"] if usage_meta.prompt_token_count > 200000 else p["input_low"]
+                        out_rate = p["output_high"] if usage_meta.prompt_token_count > 200000 else p["output_low"]
+                        chunk_cost = (usage_meta.prompt_token_count / 1_000_000) * in_rate + \
+                                     (usage_meta.candidates_token_count / 1_000_000) * out_rate
+                    elif "3.5-flash" in selected_lower:
+                        p = PRICING.get("gemini-3.5-flash", {"input": 1.50, "output": 9.00})
+                        chunk_cost = (usage_meta.prompt_token_count / 1_000_000) * p["input"] + \
+                                     (usage_meta.candidates_token_count / 1_000_000) * p["output"]
+                    elif "pro" in selected_lower:
+                        p = PRICING.get("pro", {"input": 4.00, "output": 18.00})
+                        chunk_cost = (usage_meta.prompt_token_count / 1_000_000) * p["input"] + \
+                                     (usage_meta.candidates_token_count / 1_000_000) * p["output"]
+                    else:
+                        p = PRICING.get("flash", {"input": 0.25, "output": 1.50})
+                        chunk_cost = (usage_meta.prompt_token_count / 1_000_000) * p["input"] + \
+                                     (usage_meta.candidates_token_count / 1_000_000) * p["output"]
+                    
+                    total_cost += chunk_cost
 
                 if result_text:
                     # Append to Txt unconditionally
@@ -556,18 +612,21 @@ if __name__ == "__main__":
             else:
                 print(f"\nFERTIG. Gespeichert unter:\n - {output_txt_path}")
             
-            # Determine pricing tier
-            if "pro" in selected_model_name.lower():
-                pricing = PRICING["pro"]
-            else:
-                pricing = PRICING["flash"]
-            
-            cost_input = (total_input_tokens / 1_000_000) * pricing["input"]
-            cost_output = (total_output_tokens / 1_000_000) * pricing["output"]
-            total_cost = cost_input + cost_output
+            # Die Gesamtkosten (total_cost) wurden bereits chunk-weise akkumuliert
             
             print(f"\n--- API-Kosten Schätzung ({selected_model_name}) ---")
             print(f"Input Tokens:  {total_input_tokens:,}")
             print(f"Output Tokens: {total_output_tokens:,}")
             print(f"Gesamtkosten:  ${total_cost:.4f}")
             print("-" * 50)
+
+            # Kosten in CSV-Tabelle loggen
+            save_costs_to_csv(
+                file_name=file_name,
+                model_name=selected_model_name,
+                source_lang=source_lang_de,
+                target_lang=target_lang_de,
+                input_tokens=total_input_tokens,
+                output_tokens=total_output_tokens,
+                total_cost=total_cost
+            )
